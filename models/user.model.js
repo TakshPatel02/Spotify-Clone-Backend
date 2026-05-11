@@ -1,9 +1,10 @@
 import mongoose from "mongoose";
 
 const userSchema = new mongoose.Schema({
-    name: {
+    username: {
         type: String,
         required: true,
+        unique: true,
     },
     email: {
         type: String,
@@ -14,6 +15,12 @@ const userSchema = new mongoose.Schema({
         type: String,
         required: true,
         min: 6,
+    },
+    role:{
+        enum: ["user", "artist"],
+        type: String,
+        required: true,
+        default: "user",
     },
     refreshToken: {
         type: String,

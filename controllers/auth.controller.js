@@ -1,19 +1,20 @@
 import bcrypt from "bcrypt";
-import User from "../models/user.model";
-import { generateAccessToken, generateRefreshToken } from "../utils/token.util";
+import User from "../models/user.model.js";
+import { generateAccessToken, generateRefreshToken } from "../utils/token.util.js";
 
 const registerUser = async (req, res) => {
     try {
-        const { name, email, password } = req.body;
+        const { username, email, password, role } = req.body;
 
-        if (!name || !email || !password) {
+        if (!username || !email || !password) {
             return res.status(400).json({
                 success: false,
-                message: "Please provide name, email and password",
+                message: "Please provide username, email and password",
             });
         }
 
-        const existingUser = await User.findOne({ email });
+        // Check if user with the same email or username already exists
+        const existingUser = await User.findOne({ $or: [{ email }, { username }] });
 
         if (existingUser) {
             return res.status(400).json({
@@ -25,15 +26,17 @@ const registerUser = async (req, res) => {
         const hashedPassword = await bcrypt.hash(password, 10);
 
         const newUser = await User.create({
-            name,
+            username,
             email,
             password: hashedPassword,
+            role: role || "user"
         });
 
         const payload = {
             id: newUser._id,
-            name: newUser.name,
+            username: newUser.username,
             email: newUser.email,
+            role: newUser.role
         }
 
         const accessToken = generateAccessToken(payload);
@@ -42,7 +45,7 @@ const registerUser = async (req, res) => {
         newUser.refreshToken = refreshToken;
         await newUser.save();
 
-        res.cookies("refreshToken", refreshToken, {
+        res.cookie("refreshToken", refreshToken, {
             httpOnly: true,
             secure: true,
             sameSite: "strict",
@@ -68,16 +71,16 @@ const registerUser = async (req, res) => {
 
 const loginUser = async (req, res) => {
     try {
-        const { email, password } = req.body;
+        const { username, email, password } = req.body;
 
-        if (!email || !password) {
+        if ((!email && !username) || !password) {
             return res.status(400).json({
                 success: false,
-                message: "Please provide email and password",
+                message: "Please provide email or username and password",
             });
         }
 
-        const user = await User.findOne({ email });
+        const user = await User.findOne({ $or: [{ email }, { username }] });
 
         if (!user) {
             return res.status(400).json({
@@ -97,8 +100,9 @@ const loginUser = async (req, res) => {
 
         const payload = {
             id: user._id,
-            name: user.name,
+            username: user.username,
             email: user.email,
+            role: user.role
         }
 
         const accessToken = generateAccessToken(payload);
@@ -107,7 +111,7 @@ const loginUser = async (req, res) => {
         user.refreshToken = refreshToken;
         await user.save();
 
-        res.cookies("refreshToken", refreshToken, {
+        res.cookie("refreshToken", refreshToken, {
             httpOnly: true,
             secure: true,
             sameSite: "strict",
@@ -142,17 +146,7 @@ const logoutUser = async (req, res) => {
             });
         }
 
-        const user = await User.findOne({ refreshToken });
-
-        if (!user) {
-            return res.status(400).json({
-                success: false,
-                message: "Invalid refresh token",
-            });
-        }
-
-        user.refreshToken = null;
-        await user.save();
+        await User.updateOne({ _id: req.user.id }, { $set: { refreshToken: null } });
 
         res.clearCookie("refreshToken");
 
